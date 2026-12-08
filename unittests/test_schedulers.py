@@ -1785,14 +1785,35 @@ def test_hq_alloc_request(hq_alloc_job):
     request = hq._HQSlurmAllocRequest.from_job(hq_alloc_job)
     assert request.max_workers_per_alloc == 8
 
-    # Only the options that select the nodes, with `--exclusive` always
+    # Only the options that select the nodes, with `--exclusive` always,
+    # and the nodes' whole memory
     assert request.manager_args() == [
         '--exclusive',
         '--constraint=(c1)&(c2)',
         '-p part',
         '--account=acct',
         '--qos=high',
+        '--mem=0',
     ]
+
+
+@pytest.mark.parametrize('mem_option', [
+    '--mem=10G', '--mem 10G', '--mem-per-cpu=2G', '--mem-per-gpu=8G'
+])
+def test_hq_alloc_request_user_mem(make_hq_job, mem_option):
+    # A memory size from the user replaces the whole-node default
+    job = make_hq_job(options=[mem_option])
+    args = hq._HQSlurmAllocRequest.from_job(job).manager_args()
+    assert mem_option in args
+    assert '--mem=0' not in args
+
+
+def test_hq_alloc_request_mem_bind(make_hq_job):
+    # `--mem-bind` does not size the memory
+    job = make_hq_job(options=['--mem-bind=local'])
+    args = hq._HQSlurmAllocRequest.from_job(job).manager_args()
+    assert '--mem-bind=local' in args
+    assert args[-1] == '--mem=0'
 
 
 def test_hq_alloc_request_nodes_rounded_up(make_hq_job):

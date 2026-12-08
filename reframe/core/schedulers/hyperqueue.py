@@ -59,6 +59,9 @@ class _HQSlurmAllocRequest(SlurmRequest):
 
     manager = 'slurm'
 
+    # The `sbatch` options that size the allocation's memory
+    _MEM_OPTION = re.compile(r'--mem(-per-(cpu|gpu))?([= ]|$)')
+
     # `hq alloc add --max-workers-per-alloc`; HQ requests this many nodes
     max_workers_per_alloc: int = 1
 
@@ -105,6 +108,15 @@ class _HQSlurmAllocRequest(SlurmRequest):
                 )
 
             args.append(directive.removeprefix(prefix))
+
+        # `--exclusive` grants the nodes' CPUs and GRES, but their memory
+        # still defaults to the partition's `DefMemPerNode`/`DefMemPerCPU`,
+        # which caps every job in the allocation; HyperQueue hands out
+        # whole workers, so request all of it unless the user chose a size
+        if self.exclusive_access and not any(
+            self._MEM_OPTION.match(arg) for arg in args
+        ):
+            args.append('--mem=0')
 
         return args
 
